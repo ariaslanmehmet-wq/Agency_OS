@@ -1,0 +1,37 @@
+# ──────────────────────────────────────────────────
+# Agency OS V3.0 — Python Bağımlılıkları
+# ──────────────────────────────────────────────────
+# Kurulum: pip install -r requirements.txt
+# ──────────────────────────────────────────────────
+
+# ── Çekirdek Ajan Framework ──
+crewai
+crewai[tools]
+
+# ── LLM Entegrasyonları ──
+langchain-openai
+langchain-google-genai
+langchain-community
+
+# ── Web Arama & Scraping ──
+duckduckgo-search
+google-search-results
+requests
+beautifulsoup4
+
+# ── Vektör Hafıza (ChromaDB) ──
+chromadb
+
+# ── Veritabanı ──
+# SQLite yerleşik, ek paket gerekmez
+
+# ── Ödeme & Teslimat ──
+stripe
+PyGithub
+
+# ── Web Dashboard ──
+fastapi
+uvicorn[standard]
+
+# ── Yardımcı ──
+python-dotenv

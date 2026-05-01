@@ -1,0 +1,33 @@
+# ── Python ──
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+
+# ── Sanal Ortam ──
+venv/
+venv312/
+.venv/
+
+# ── Gizli Dosyalar ──
+.env
+
+# ── IDE ──
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ── Proje Verileri ──
+data/agency_os.db
+data/chroma_db/
+data/logs/
+
+# ── Üretilen Projeler ──
+generated_projects/
+
+# ── OS ──
+.DS_Store
+Thumbs.db
