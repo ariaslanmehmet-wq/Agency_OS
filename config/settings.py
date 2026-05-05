@@ -19,11 +19,14 @@ class Settings:
     # ─── Proje Yolları ─────────────────────────────────────────
     BASE_DIR = Path(__file__).resolve().parent.parent
     DATA_DIR = BASE_DIR / "data"
-    DB_PATH = DATA_DIR / "agency_os.db"
+    DB_PATH = DATA_DIR / "agency_os.db" # Eski SQLite yolu (artık yedek veya kullanılmayacak)
     CHROMA_DIR = DATA_DIR / "chroma_db"
     LOGS_DIR = DATA_DIR / "logs"
     KNOWLEDGE_DIR = BASE_DIR / "memory" / "knowledge_base"
     GENERATED_PROJECTS_DIR = BASE_DIR / "generated_projects"
+
+    # ─── Veritabanı ────────────────────────────────────────────
+    DATABASE_URL: str = os.environ.get("DATABASE_URL", "")
 
     # ─── LLM API Anahtarları ───────────────────────────────────
     GEMINI_API_KEY: str = os.environ.get("GEMINI_API_KEY", "")
@@ -31,9 +34,9 @@ class Settings:
     XAI_API_KEY: str = os.environ.get("XAI_API_KEY", "")
 
     # ─── LLM Model Ayarları ───────────────────────────────────
-    PRIMARY_MODEL: str = "gemini/gemini-2.5-pro"
-    FALLBACK_MODEL_1: str = "openrouter/meta-llama/llama-3.1-8b-instruct:free"
-    FALLBACK_MODEL_2: str = "xai/grok-2-latest"
+    PRIMARY_MODEL: str = "gemini/gemini-2.5-flash"
+    FALLBACK_MODEL_1: str = "openrouter/qwen/qwen3-next-80b-a3b-instruct:free"
+    FALLBACK_MODEL_2: str = "openrouter/qwen/qwen3-next-80b-a3b-instruct:free"
     LLM_TEMPERATURE: float = 0.7
     LLM_MAX_TOKENS: int = 4096
 

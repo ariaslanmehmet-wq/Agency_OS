@@ -31,3 +31,4 @@ generated_projects/
 # ── OS ──
 .DS_Store
 Thumbs.db
+\n.gcloud_config/

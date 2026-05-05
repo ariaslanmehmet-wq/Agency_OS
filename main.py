@@ -205,7 +205,9 @@ def main():
         elif arg == "--dashboard":
             print("🖥️  Dashboard başlatılıyor...")
             print("   → http://localhost:8000")
-            print("   ⚠️  Dashboard henüz geliştirme aşamasında (Faz 6)")
+            import uvicorn
+            from dashboard.app import app
+            uvicorn.run(app, host="127.0.0.1", port=8000)
             return
         elif arg == "--scan":
             print("🔍 Otomatik lead tarama başlatılıyor...")

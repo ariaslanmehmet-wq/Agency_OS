@@ -8,6 +8,7 @@ Tüm veritabanı işlemleri bu modül üzerinden yapılır.
 import json
 from datetime import datetime, timedelta
 from typing import Optional
+import psycopg2.extras
 from crm.database import get_connection, PIPELINE_STAGES
 
 
@@ -42,11 +43,11 @@ class CRMManager:
     ) -> int:
         """Yeni lead ekler. Aynı isimde lead varsa mevcut ID'yi döndürür."""
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
         # Duplikasyon kontrolü
         cursor.execute(
-            "SELECT id FROM leads WHERE business_name = ? AND location = ?",
+            "SELECT id FROM leads WHERE business_name = %s AND location = %s",
             (business_name, location)
         )
         existing = cursor.fetchone()
@@ -58,7 +59,7 @@ class CRMManager:
             INSERT INTO leads (business_name, sector, location, address, website,
                              google_rating, google_reviews, business_type,
                              potential_score, source, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (business_name, sector, location, address, website,
               google_rating, google_reviews, business_type,
               potential_score, source, notes))
@@ -72,8 +73,8 @@ class CRMManager:
     def get_lead(self, lead_id: int) -> Optional[dict]:
         """ID ile lead getirir."""
         conn = get_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT * FROM leads WHERE id = ?", (lead_id,))
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cursor.execute("SELECT * FROM leads WHERE id = %s", (lead_id,))
         row = cursor.fetchone()
         conn.close()
         return dict(row) if row else None
@@ -87,22 +88,22 @@ class CRMManager:
     ) -> list:
         """Lead'leri filtreli listeler."""
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
         query = "SELECT * FROM leads WHERE 1=1"
         params = []
 
         if sector:
-            query += " AND sector = ?"
+            query += " AND sector = %s"
             params.append(sector)
         if location:
-            query += " AND location LIKE ?"
+            query += " AND location LIKE %s"
             params.append(f"%{location}%")
         if min_score is not None:
-            query += " AND potential_score >= ?"
+            query += " AND potential_score >= %s"
             params.append(min_score)
 
-        query += " ORDER BY potential_score DESC, created_at DESC LIMIT ?"
+        query += " ORDER BY potential_score DESC, created_at DESC LIMIT %s"
         params.append(limit)
 
         cursor.execute(query, params)
@@ -116,13 +117,13 @@ class CRMManager:
             return False
 
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
         kwargs["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        set_clause = ", ".join(f"{k} = ?" for k in kwargs.keys())
+        set_clause = ", ".join(f"{k} = %s" for k in kwargs.keys())
         values = list(kwargs.values()) + [lead_id]
 
-        cursor.execute(f"UPDATE leads SET {set_clause} WHERE id = ?", values)
+        cursor.execute(f"UPDATE leads SET {set_clause} WHERE id = %s", values)
         conn.commit()
         updated = cursor.rowcount > 0
         conn.close()
@@ -131,8 +132,8 @@ class CRMManager:
     def delete_lead(self, lead_id: int) -> bool:
         """Lead ve ilişkili tüm verileri siler (CASCADE)."""
         conn = get_connection()
-        cursor = conn.cursor()
-        cursor.execute("DELETE FROM leads WHERE id = ?", (lead_id,))
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cursor.execute("DELETE FROM leads WHERE id = %s", (lead_id,))
         conn.commit()
         deleted = cursor.rowcount > 0
         conn.close()
@@ -152,17 +153,17 @@ class CRMManager:
         - Sektör uyumu: +15
         """
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
         # Lead bilgileri
-        cursor.execute("SELECT * FROM leads WHERE id = ?", (lead_id,))
+        cursor.execute("SELECT * FROM leads WHERE id = %s", (lead_id,))
         lead = cursor.fetchone()
         if not lead:
             conn.close()
             return 0
 
         # Contact bilgileri
-        cursor.execute("SELECT * FROM contacts WHERE lead_id = ?", (lead_id,))
+        cursor.execute("SELECT * FROM contacts WHERE lead_id = %s", (lead_id,))
         contacts = cursor.fetchall()
 
         score = 0
@@ -199,7 +200,7 @@ class CRMManager:
 
         # Skoru güncelle
         cursor.execute(
-            "UPDATE leads SET potential_score = ?, updated_at = ? WHERE id = ?",
+            "UPDATE leads SET potential_score = %s, updated_at = %s WHERE id = %s",
             (score, datetime.now().strftime("%Y-%m-%d %H:%M:%S"), lead_id)
         )
         conn.commit()
@@ -222,12 +223,12 @@ class CRMManager:
     ) -> int:
         """Lead'e iletişim bilgisi ekler. Duplikasyon kontrolü yapar."""
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
         # E-posta duplikasyon kontrolü
         if email:
             cursor.execute(
-                "SELECT id FROM contacts WHERE lead_id = ? AND email = ?",
+                "SELECT id FROM contacts WHERE lead_id = %s AND email = %s",
                 (lead_id, email)
             )
             if cursor.fetchone():
@@ -237,7 +238,7 @@ class CRMManager:
         cursor.execute("""
             INSERT INTO contacts (lead_id, email, phone, contact_name, role,
                                 is_primary, source)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
         """, (lead_id, email, phone, contact_name, role, int(is_primary), source))
 
         contact_id = cursor.lastrowid
@@ -248,9 +249,9 @@ class CRMManager:
     def get_contacts(self, lead_id: int) -> list:
         """Lead'in tüm iletişim bilgilerini getirir."""
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cursor.execute(
-            "SELECT * FROM contacts WHERE lead_id = ? ORDER BY is_primary DESC",
+            "SELECT * FROM contacts WHERE lead_id = %s ORDER BY is_primary DESC",
             (lead_id,)
         )
         rows = cursor.fetchall()
@@ -260,9 +261,9 @@ class CRMManager:
     def get_primary_email(self, lead_id: int) -> Optional[str]:
         """Lead'in birincil e-posta adresini döndürür."""
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cursor.execute(
-            "SELECT email FROM contacts WHERE lead_id = ? AND email IS NOT NULL "
+            "SELECT email FROM contacts WHERE lead_id = %s AND email IS NOT NULL "
             "ORDER BY is_primary DESC LIMIT 1",
             (lead_id,)
         )
@@ -284,12 +285,12 @@ class CRMManager:
     ) -> int:
         """Yeni satış süreci (deal) oluşturur."""
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
         cursor.execute("""
             INSERT INTO deals (lead_id, stage, deal_value, project_type,
                              description, assigned_agent)
-            VALUES (?, 'new', ?, ?, ?, ?)
+            VALUES (%s, 'new', %s, %s, %s, %s)
         """, (lead_id, deal_value, project_type, description, assigned_agent))
 
         deal_id = cursor.lastrowid
@@ -301,8 +302,8 @@ class CRMManager:
     def get_deal(self, deal_id: int) -> Optional[dict]:
         """ID ile deal getirir."""
         conn = get_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT * FROM deals WHERE id = ?", (deal_id,))
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cursor.execute("SELECT * FROM deals WHERE id = %s", (deal_id,))
         row = cursor.fetchone()
         conn.close()
         return dict(row) if row else None
@@ -310,11 +311,11 @@ class CRMManager:
     def get_deals_by_stage(self, stage: str) -> list:
         """Belirli aşamadaki deal'leri listeler."""
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cursor.execute(
             "SELECT d.*, l.business_name FROM deals d "
             "JOIN leads l ON d.lead_id = l.id "
-            "WHERE d.stage = ? ORDER BY d.updated_at DESC",
+            "WHERE d.stage = %s ORDER BY d.updated_at DESC",
             (stage,)
         )
         rows = cursor.fetchall()
@@ -324,7 +325,7 @@ class CRMManager:
     def get_all_deals(self) -> list:
         """Tüm deal'leri lead bilgileriyle birlikte getirir."""
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cursor.execute("""
             SELECT d.*, l.business_name, l.sector, l.location
             FROM deals d
@@ -342,17 +343,17 @@ class CRMManager:
             return False
 
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
         updates = {"stage": new_stage, "updated_at": now}
         if new_stage == "converted":
             updates["won_at"] = now
 
-        set_clause = ", ".join(f"{k} = ?" for k in updates.keys())
+        set_clause = ", ".join(f"{k} = %s" for k in updates.keys())
         values = list(updates.values()) + [deal_id]
 
-        cursor.execute(f"UPDATE deals SET {set_clause} WHERE id = ?", values)
+        cursor.execute(f"UPDATE deals SET {set_clause} WHERE id = %s", values)
         conn.commit()
         conn.close()
         print(f"📊 [CRM] Deal #{deal_id} → {new_stage}")
@@ -361,17 +362,17 @@ class CRMManager:
     def increment_follow_up(self, deal_id: int, days_until_next: int = 3) -> bool:
         """Follow-up sayısını artırır ve sonraki takip tarihini ayarlar."""
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         now = datetime.now()
         next_follow = (now + timedelta(days=days_until_next)).strftime("%Y-%m-%d %H:%M:%S")
 
         cursor.execute("""
             UPDATE deals SET
                 follow_up_count = follow_up_count + 1,
-                last_follow_up = ?,
-                next_follow_up = ?,
-                updated_at = ?
-            WHERE id = ?
+                last_follow_up = %s,
+                next_follow_up = %s,
+                updated_at = %s
+            WHERE id = %s
         """, (now.strftime("%Y-%m-%d %H:%M:%S"), next_follow, 
               now.strftime("%Y-%m-%d %H:%M:%S"), deal_id))
         conn.commit()
@@ -396,12 +397,12 @@ class CRMManager:
     ) -> int:
         """Etkileşim logu kaydeder."""
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
         cursor.execute("""
             INSERT INTO interactions (lead_id, deal_id, type, direction,
                                    subject, content, status, agent_name, metadata)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (lead_id, deal_id, interaction_type, direction,
               subject, content, status, agent_name,
               json.dumps(metadata) if metadata else None))
@@ -414,9 +415,9 @@ class CRMManager:
     def get_interactions(self, lead_id: int, limit: int = 50) -> list:
         """Lead'in etkileşim geçmişini getirir."""
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cursor.execute(
-            "SELECT * FROM interactions WHERE lead_id = ? ORDER BY created_at DESC LIMIT ?",
+            "SELECT * FROM interactions WHERE lead_id = %s ORDER BY created_at DESC LIMIT %s",
             (lead_id, limit)
         )
         rows = cursor.fetchall()
@@ -430,7 +431,7 @@ class CRMManager:
     def get_pipeline_summary(self) -> dict:
         """Pipeline aşamalarına göre deal sayılarını döndürür."""
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cursor.execute("""
             SELECT stage, COUNT(*) as count, SUM(deal_value) as total_value
             FROM deals GROUP BY stage
@@ -449,7 +450,7 @@ class CRMManager:
     def get_stats(self) -> dict:
         """Genel CRM istatistikleri."""
         conn = get_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
         stats = {}
 

@@ -12,7 +12,8 @@ Tablolar:
     - projects: Teslim edilen projeler
 """
 
-import sqlite3
+import psycopg2
+import psycopg2.extras
 import os
 from datetime import datetime
 from config.settings import Settings
@@ -40,13 +41,14 @@ SECTORS = [
 ]
 
 
-def get_connection() -> sqlite3.Connection:
-    """SQLite bağlantısı oluşturur."""
+def get_connection():
+    """PostgreSQL bağlantısı oluşturur."""
     Settings.ensure_dirs()
-    conn = sqlite3.connect(str(Settings.DB_PATH))
-    conn.row_factory = sqlite3.Row  # Dict-like erişim
-    conn.execute("PRAGMA journal_mode=WAL")  # Performans
-    conn.execute("PRAGMA foreign_keys=ON")   # İlişkisel bütünlük
+    if not Settings.DATABASE_URL:
+        print("❌ [CRM] DATABASE_URL bulunamadı!")
+        raise ValueError("DATABASE_URL must be set in .env")
+    
+    conn = psycopg2.connect(Settings.DATABASE_URL)
     return conn
 
 
@@ -59,10 +61,9 @@ def init_database():
     cursor = conn.cursor()
 
     # ─── LEADS TABLOSU ─────────────────────────────
-    # İşletme bilgileri ve potansiyel skoru
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS leads (
-            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            id              SERIAL PRIMARY KEY,
             business_name   TEXT NOT NULL,
             sector          TEXT DEFAULT 'diğer',
             location        TEXT,
@@ -71,19 +72,18 @@ def init_database():
             google_rating   REAL,
             google_reviews  INTEGER DEFAULT 0,
             business_type   TEXT,
-            potential_score  INTEGER DEFAULT 0,
+            potential_score INTEGER DEFAULT 0,
             source          TEXT DEFAULT 'manual',
             notes           TEXT,
-            created_at      TEXT DEFAULT (datetime('now', 'localtime')),
-            updated_at      TEXT DEFAULT (datetime('now', 'localtime'))
+            created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
 
     # ─── CONTACTS TABLOSU ──────────────────────────
-    # İletişim bilgileri (bir lead'in birden fazla contact'ı olabilir)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS contacts (
-            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            id              SERIAL PRIMARY KEY,
             lead_id         INTEGER NOT NULL,
             email           TEXT,
             phone           TEXT,
@@ -93,16 +93,15 @@ def init_database():
             is_primary      INTEGER DEFAULT 0,
             is_verified     INTEGER DEFAULT 0,
             source          TEXT DEFAULT 'web_scrape',
-            created_at      TEXT DEFAULT (datetime('now', 'localtime')),
+            created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE
         )
     """)
 
     # ─── DEALS TABLOSU ─────────────────────────────
-    # Satış süreçleri (pipeline)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS deals (
-            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            id              SERIAL PRIMARY KEY,
             lead_id         INTEGER NOT NULL,
             stage           TEXT DEFAULT 'new',
             deal_value      REAL DEFAULT 0,
@@ -113,21 +112,20 @@ def init_database():
             stripe_link     TEXT,
             github_repo     TEXT,
             follow_up_count INTEGER DEFAULT 0,
-            last_follow_up  TEXT,
-            next_follow_up  TEXT,
-            won_at          TEXT,
+            last_follow_up  TIMESTAMP,
+            next_follow_up  TIMESTAMP,
+            won_at          TIMESTAMP,
             lost_reason     TEXT,
-            created_at      TEXT DEFAULT (datetime('now', 'localtime')),
-            updated_at      TEXT DEFAULT (datetime('now', 'localtime')),
+            created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE
         )
     """)
 
     # ─── INTERACTIONS TABLOSU ──────────────────────
-    # Tüm iletişim logları (e-posta, arama, not)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS interactions (
-            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            id              SERIAL PRIMARY KEY,
             lead_id         INTEGER NOT NULL,
             deal_id         INTEGER,
             type            TEXT NOT NULL,
@@ -137,29 +135,25 @@ def init_database():
             status          TEXT DEFAULT 'sent',
             agent_name      TEXT,
             metadata        TEXT,
-            created_at      TEXT DEFAULT (datetime('now', 'localtime')),
+            created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
             FOREIGN KEY (deal_id) REFERENCES deals(id) ON DELETE SET NULL
         )
     """)
-    # type: 'email', 'sms', 'call', 'meeting', 'note', 'system'
-    # direction: 'inbound', 'outbound'
-    # status: 'sent', 'delivered', 'opened', 'replied', 'bounced', 'failed'
 
     # ─── PROJECTS TABLOSU ──────────────────────────
-    # Teslim edilen projeler
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS projects (
-            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            id              SERIAL PRIMARY KEY,
             deal_id         INTEGER NOT NULL,
             lead_id         INTEGER NOT NULL,
             project_name    TEXT,
             template_type   TEXT,
             github_url      TEXT,
             status          TEXT DEFAULT 'pending',
-            delivered_at    TEXT,
+            delivered_at    TIMESTAMP,
             customer_feedback TEXT,
-            created_at      TEXT DEFAULT (datetime('now', 'localtime')),
+            created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (deal_id) REFERENCES deals(id),
             FOREIGN KEY (lead_id) REFERENCES leads(id)
         )

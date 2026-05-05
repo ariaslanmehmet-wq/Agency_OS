@@ -26,6 +26,8 @@ class RAGEngine:
         rag.add_playbook("satis_senaryosu_1", "Merhaba, size özel...")
     """
 
+    SIMILARITY_THRESHOLD = 0.7  # %70 ve üzeri benzerlik zorunlu
+
     def __init__(self):
         self.store = VectorStore()
 
@@ -41,16 +43,16 @@ class RAGEngine:
         metadata_filter: dict = None
     ) -> str:
         """
-        Sorguya en yakın belgeleri çeker ve birleştirilmiş bağlam döndürür.
+        Sorguya en yakın belgeleri çeker ve %70 eşik değerine göre filtreler.
         
         Args:
             query: Arama sorgusu
             collection: Hangi koleksiyonda aranacak
             top_k: Kaç sonuç döndürülecek
-            metadata_filter: Opsiyonel filtre (örn: {"sector": "veteriner"})
+            metadata_filter: Opsiyonel filtre
             
         Returns:
-            str: LLM'e eklenebilecek birleştirilmiş bağlam metni
+            str: Filtrelenmiş bağlam metni veya boş (halüsinasyon önleme)
         """
         results = self.store.search(
             query=query,
@@ -62,8 +64,19 @@ class RAGEngine:
         if not results:
             return ""
 
+        # %70 Eşik Değer (Threshold) Filtreleme
+        # ChromaDB 'distance' döndürür. Benzerlik = 1 - distance
+        filtered_results = [
+            r for r in results 
+            if (1 - r.get("distance", 1.0)) >= self.SIMILARITY_THRESHOLD
+        ]
+
+        if not filtered_results:
+            print(f"⚠️ [RAG] Eşik değer (%70) altında sonuçlar elendi. (Sorgu: {query[:30]}...)")
+            return ""
+
         context_parts = []
-        for i, r in enumerate(results, 1):
+        for i, r in enumerate(filtered_results, 1):
             meta_str = ""
             if r["metadata"]:
                 tags = r["metadata"].get("tags", "")
@@ -74,7 +87,7 @@ class RAGEngine:
                     meta_str += f" [Kaynak: {source}]"
 
             context_parts.append(
-                f"--- Bağlam {i}/{len(results)}{meta_str} ---\n"
+                f"--- Bağlam {i}/{len(filtered_results)}{meta_str} ---\n"
                 f"{r['text']}\n"
             )
 
